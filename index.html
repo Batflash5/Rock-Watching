@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Pet Rock Care Simulator 🪨</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22><text y=%22.9em%22 font-size=%2290%22>🪨</text></svg>">
+  <style>
+    .bar { transition: width 300ms ease; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-slate-100">
+  <div class="max-w-xl mx-auto px-4 py-10">
+    <header class="mb-6 text-center">
+      <h1 class="text-3xl font-extrabold tracking-tight">Pet Rock Care Simulator 🪨</h1>
+      <p class="text-slate-300 mt-2">Adopt, nurture, and totally not neglect your geological friend.</p>
+    </header>
+
+    <!-- Adopt form -->
+    <section id="adoptSection" class="bg-slate-800/60 border border-slate-700 rounded-2xl p-5 mb-6">
+      <h2 class="font-semibold text-lg mb-3">Adopt a Rock</h2>
+      <form id="adoptForm" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <input id="userName" required maxlength="40" placeholder="Your Name"
+               class="col-span-1 rounded-lg px-3 py-2 bg-slate-900 border border-slate-700 focus:outline-none focus:ring focus:ring-indigo-500" />
+        <input id="rockName" required maxlength="40" placeholder="Rock's Name"
+               class="col-span-1 rounded-lg px-3 py-2 bg-slate-900 border border-slate-700 focus:outline-none focus:ring focus:ring-indigo-500" />
+        <button class="col-span-1 sm:col-span-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-semibold">
+          Adopt 🪨
+        </button>
+      </form>
+      <p id="adoptHint" class="text-sm text-slate-400 mt-2 hidden"></p>
+    </section>
+
+    <!-- Rock card -->
+    <section id="rockSection" class="hidden bg-slate-800/60 border border-slate-700 rounded-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-xl font-bold">Meet <span id="rockNameText">Pebbles</span></h2>
+          <p class="text-slate-300 text-sm">User ID: <span id="userIdText" class="font-mono"></span></p>
+        </div>
+        <div id="lifeBadge" class="px-3 py-1 rounded-full text-sm bg-emerald-600">Alive</div>
+      </div>
+
+      <div class="text-6xl text-center mb-4" id="rockEmoji">🪨</div>
+
+      <!-- Stats -->
+      <div class="space-y-3">
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <span>Hunger</span><span id="hungerVal">20</span>
+          </div>
+          <div class="w-full bg-slate-900 rounded-lg h-3">
+            <div id="hungerBar" class="bar bg-rose-500 h-3 rounded-lg" style="width:20%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <span>Happiness</span><span id="happinessVal">80</span>
+          </div>
+          <div class="w-full bg-slate-900 rounded-lg h-3">
+            <div id="happinessBar" class="bar bg-yellow-400 h-3 rounded-lg" style="width:80%"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-sm mb-1">
+            <span>Cleanliness</span><span id="cleanlinessVal">80</span>
+          </div>
+          <div class="w-full bg-slate-900 rounded-lg h-3">
+            <div id="cleanlinessBar" class="bar bg-sky-400 h-3 rounded-lg" style="width:80%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="grid grid-cols-3 gap-3 mt-6">
+        <button id="feedBtn" class="rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-2 font-semibold">Feed 🍕</button>
+        <button id="playBtn" class="rounded-xl bg-yellow-600 hover:bg-yellow-500 px-3 py-2 font-semibold">Play 🎲</button>
+        <button id="cleanBtn" class="rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-2 font-semibold">Clean 🧽</button>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between mt-6">
+        <button id="refreshBtn" class="text-sm text-slate-300 hover:text-white">Refresh Status ↻</button>
+        <button id="resetBtn" class="text-sm text-slate-300 hover:text-white">Reset / New Rock</button>
+      </div>
+      <p id="msg" class="text-sm text-slate-300 mt-3"></p>
+    </section>
+
+    <footer class="mt-10 text-center text-slate-400 text-sm">
+      Built with FastAPI + Tailwind. Please treat your rocks kindly.
+    </footer>
+  </div>
+
+  <script>
+    // ---------------------------
+    // Config
+    // ---------------------------
+    const API_BASE = "http://localhost:8000"; // change to your deployed API
+
+    // ---------------------------
+    // Elements
+    // ---------------------------
+    const adoptSection = document.getElementById("adoptSection");
+    const rockSection = document.getElementById("rockSection");
+
+    const adoptForm = document.getElementById("adoptForm");
+    const userNameInput = document.getElementById("userName");
+    const rockNameInput = document.getElementById("rockName");
+    const adoptHint = document.getElementById("adoptHint");
+
+    const rockNameText = document.getElementById("rockNameText");
+    const userIdText = document.getElementById("userIdText");
+    const lifeBadge = document.getElementById("lifeBadge");
+    const rockEmoji = document.getElementById("rockEmoji");
+
+    const hungerVal = document.getElementById("hungerVal");
+    const happinessVal = document.getElementById("happinessVal");
+    const cleanlinessVal = document.getElementById("cleanlinessVal");
+
+    const hungerBar = document.getElementById("hungerBar");
+    const happinessBar = document.getElementById("happinessBar");
+    const cleanlinessBar = document.getElementById("cleanlinessBar");
+
+    const feedBtn = document.getElementById("feedBtn");
+    const playBtn = document.getElementById("playBtn");
+    const cleanBtn = document.getElementById("cleanBtn");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const msg = document.getElementById("msg");
+
+    // ---------------------------
+    // State
+    // ---------------------------
+    let userId = localStorage.getItem("petrock_user_id");
+
+    function setBars(hunger, happiness, cleanliness) {
+      hungerVal.textContent = hunger;
+      happinessVal.textContent = happiness;
+      cleanlinessVal.textContent = cleanliness;
+      hungerBar.style.width = `${hunger}%`;
+      happinessBar.style.width = `${happiness}%`;
+      cleanlinessBar.style.width = `${cleanliness}%`;
+    }
+
+    function setLife(isAlive) {
+      lifeBadge.textContent = isAlive ? "Alive" : "Perished 💀";
+      lifeBadge.className = `px-3 py-1 rounded-full text-sm ${isAlive ? "bg-emerald-600" : "bg-slate-600"}`;
+      rockEmoji.textContent = isAlive ? "🪨" : "🪦";
+      [feedBtn, playBtn, cleanBtn].forEach(b => b.disabled = !isAlive);
+      [feedBtn, playBtn, cleanBtn].forEach(b => b.classList.toggle("opacity-50", !isAlive));
+    }
+
+    function showMessage(text) {
+      msg.textContent = text || "";
+    }
+
+    function showRockUI(show) {
+      rockSection.classList.toggle("hidden", !show);
+      adoptSection.classList.toggle("hidden", show);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(`${API_BASE}${path}`, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...options
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    async function loadStatus() {
+      if (!userId) return;
+      const data = await api(`/status?user_id=${encodeURIComponent(userId)}`);
+      rockNameText.textContent = data.rock_name;
+      userIdText.textContent = data.user_id;
+      setBars(data.hunger, data.happiness, data.cleanliness);
+      setLife(data.is_alive);
+      showMessage("");
+      showRockUI(true);
+    }
+
+    // ---------------------------
+    // Events
+    // ---------------------------
+    adoptForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const payload = {
+          user_name: userNameInput.value.trim(),
+          rock_name: rockNameInput.value.trim(),
+        };
+        const data = await api("/adopt", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        userId = data.user_id;
+        localStorage.setItem("petrock_user_id", userId);
+        rockNameText.textContent = data.rock_name;
+        userIdText.textContent = data.user_id;
+        setBars(data.hunger, data.happiness, data.cleanliness);
+        setLife(data.is_alive);
+        adoptHint.classList.add("hidden");
+        showRockUI(true);
+      } catch (err) {
+        adoptHint.textContent = err.message;
+        adoptHint.classList.remove("hidden");
+      }
+    });
+
+    feedBtn.addEventListener("click", async () => {
+      try {
+        const data = await api("/action", {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId, action: "feed" })
+        });
+        setBars(data.hunger, data.happiness, data.cleanliness);
+        setLife(data.is_alive);
+        showMessage("Nom nom. Your rock feels fuller.");
+      } catch (err) { showMessage(err.message); }
+    });
+
+    playBtn.addEventListener("click", async () => {
+      try {
+        const data = await api("/action", {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId, action: "play" })
+        });
+        setBars(data.hunger, data.happiness, data.cleanliness);
+        setLife(data.is_alive);
+        showMessage("Weee! Your rock rolled enthusiastically.");
+      } catch (err) { showMessage(err.message); }
+    });
+
+    cleanBtn.addEventListener("click", async () => {
+      try {
+        const data = await api("/action", {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId, action: "clean" })
+        });
+        setBars(data.hunger, data.happiness, data.cleanliness);
+        setLife(data.is_alive);
+        showMessage("Sparkly! Your rock smells… like a rock.");
+      } catch (err) { showMessage(err.message); }
+    });
+
+    refreshBtn.addEventListener("click", async () => {
+      try { await loadStatus(); } catch (err) { showMessage(err.message); }
+    });
+
+    resetBtn.addEventListener("click", async () => {
+      const newName = prompt("Name your new rock:", "Pebbles");
+      try {
+        const data = await api("/reset", {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId, rock_name: newName || "Pebbles" })
+        });
+        setBars(data.hunger, data.happiness, data.cleanliness);
+        setLife(data.is_alive);
+        rockNameText.textContent = data.rock_name;
+        showMessage("A fresh geological friend has entered your life.");
+      } catch (err) { showMessage(err.message); }
+    });
+
+    // Auto-load if a user already exists
+    (async function init() {
+      if (userId) {
+        try { await loadStatus(); showRockUI(true); }
+        catch { localStorage.removeItem("petrock_user_id"); showRockUI(false); }
+      } else {
+        showRockUI(false);
+      }
+    })();
+  </script>
+</body>
+</html>
