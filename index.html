@@ -133,7 +133,8 @@
     // ---------------------------
     // Config
     // ---------------------------
-    const API_BASE = "http://localhost:8000"; // change to your deployed API
+    // IMPORTANT: keep API_BASE without trailing slash. Change to your deployed API.
+    const API_BASE = ("https://pet-rock.onrender.com" || "").replace(/\/+$/,''); // change to your deployed API
 
     // ---------------------------
     // Elements
@@ -214,8 +215,15 @@
       adoptSection.classList.toggle("hidden", show);
     }
 
+    // Small utility to build URLs safely
+    function buildUrl(path) {
+      if (!path.startsWith('/')) path = '/' + path;
+      return API_BASE + path;
+    }
+
     async function api(path, options = {}) {
-      const res = await fetch(`${API_BASE}${path}`, {
+      const url = buildUrl(path);
+      const res = await fetch(url, {
         headers: { "Content-Type": "application/json", ...(options.headers || {}) },
         ...options
       });
@@ -223,7 +231,10 @@
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${res.status}`);
       }
-      return res.json();
+      // some endpoints may return empty body (204); guard against that
+      const text = await res.text();
+      try { return text ? JSON.parse(text) : {}; }
+      catch { return text; }
     }
 
     async function loadStatus() {
@@ -301,7 +312,17 @@
       }
     });
 
+    // Helper to require adoption before actions
+    function requireAdoption() {
+      if (!userId) {
+        showMessage("Please adopt a rock first.");
+        return false;
+      }
+      return true;
+    }
+
     feedBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       try {
         const data = await api("/action", {
           method: "POST",
@@ -314,6 +335,7 @@
     });
 
     playBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       try {
         const data = await api("/action", {
           method: "POST",
@@ -326,6 +348,7 @@
     });
 
     cleanBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       try {
         const data = await api("/action", {
           method: "POST",
@@ -342,6 +365,7 @@
     });
 
     resetBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       const newName = prompt("Name your new rock:", "Pebbles");
       try {
         const data = await api("/reset", {
@@ -357,6 +381,7 @@
 
     // Chat send
     chatSend.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       const text = chatInput.value.trim();
       if (!text) return;
       appendChat(text, "user");
@@ -379,6 +404,7 @@
 
     // Diary generator
     diaryBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       diaryArea.textContent = "Generating diary... (this may take a few seconds)";
       try {
         const res = await api("/diary", {
@@ -406,6 +432,7 @@
 
     // Fortune handler
     fortuneBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       fortuneArea.textContent = "Consulting the cosmic sediment…";
       try {
         const res = await api(`/fortune?user_id=${encodeURIComponent(userId)}`);
@@ -417,6 +444,7 @@
 
     // Summary handler
     summaryBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       summaryArea.textContent = "Summarizing recent events…";
       try {
         const res = await api(`/summary?user_id=${encodeURIComponent(userId)}&limit=10`);
@@ -437,7 +465,7 @@
     })();
 
     function escapeHtml(str){
-      return (str || '').replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
+      return (str || '').replace(/[&<>\"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
     }
   </script>
 </body>
