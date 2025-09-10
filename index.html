@@ -8,6 +8,9 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22><text y=%22.9em%22 font-size=%2290%22>🪨</text></svg>">
   <style>
     .bar { transition: width 300ms ease; }
+    .chat-bubble { background: rgba(255,255,255,0.04); padding:8px 12px; border-radius:12px; margin-bottom:6px; }
+    .chat-user { background: rgba(99,102,241,0.12); }
+    .chat-rock { background: rgba(34,197,94,0.08); }
   </style>
 </head>
 <body class="min-h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-slate-100">
@@ -28,6 +31,13 @@
         <button class="col-span-1 sm:col-span-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-semibold">
           Adopt 🪨
         </button>
+
+        <!-- Suggest name button -->
+        <div class="col-span-1 sm:col-span-2 flex items-center gap-3 mt-1">
+          <button id="suggestBtn" type="button" class="rounded-md bg-amber-600 hover:bg-amber-500 px-3 py-1 text-sm">Suggest Name & Backstory</button>
+          <span id="suggestLoading" class="text-sm text-slate-400 hidden">Generating…</span>
+        </div>
+        <p id="suggestBackstory" class="col-span-1 sm:col-span-2 text-sm text-slate-300 mt-2"></p>
       </form>
       <p id="adoptHint" class="text-sm text-slate-400 mt-2 hidden"></p>
     </section>
@@ -72,11 +82,38 @@
         </div>
       </div>
 
+      <!-- Chat area -->
+      <div class="mt-6 bg-slate-900/40 rounded-lg p-4">
+        <h3 class="font-semibold mb-2">Chat with your rock</h3>
+        <div id="chatMessages" class="max-h-40 overflow-y-auto mb-3 p-2 rounded-lg bg-slate-800/20"></div>
+        <div class="flex gap-2">
+          <input id="chatInput" placeholder="Say something to your rock..." class="flex-1 rounded-lg px-3 py-2 bg-slate-900 border border-slate-700 focus:outline-none" />
+          <button id="chatSend" class="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-2 font-semibold">Talk</button>
+        </div>
+      </div>
+
       <!-- Actions -->
       <div class="grid grid-cols-3 gap-3 mt-6">
         <button id="feedBtn" class="rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-2 font-semibold">Feed 🍕</button>
         <button id="playBtn" class="rounded-xl bg-yellow-600 hover:bg-yellow-500 px-3 py-2 font-semibold">Play 🎲</button>
         <button id="cleanBtn" class="rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-2 font-semibold">Clean 🧽</button>
+      </div>
+
+      <!-- Diary generator + Fortune + Summary -->
+      <div class="mt-6 bg-slate-900/20 p-4 rounded-lg space-y-3">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="font-semibold">Generate Rock Diary</h3>
+          <button id="diaryBtn" class="text-sm px-2 py-1 bg-indigo-600 rounded-md">Make diary (voice)</button>
+        </div>
+        <div id="diaryArea" class="text-sm text-slate-300"></div>
+
+        <div class="flex gap-3 mt-2">
+          <button id="fortuneBtn" class="px-3 py-1 rounded-md bg-emerald-600 text-sm">Get Fortune 🔮</button>
+          <button id="summaryBtn" class="px-3 py-1 rounded-md bg-amber-600 text-sm">Summarize Recent Events</button>
+        </div>
+
+        <div id="fortuneArea" class="mt-2 text-sm text-slate-200"></div>
+        <div id="summaryArea" class="mt-2 text-sm text-slate-300 whitespace-pre-line"></div>
       </div>
 
       <!-- Footer -->
@@ -96,7 +133,8 @@
     // ---------------------------
     // Config
     // ---------------------------
-    const API_BASE = "https://pet-rock.onrender.com"; // change to your deployed API
+    // IMPORTANT: keep API_BASE without trailing slash. Change to your deployed API.
+    const API_BASE = ("https://pet-rock.onrender.com" || "").replace(/\/+$/,''); // change to your deployed API
 
     // ---------------------------
     // Elements
@@ -108,6 +146,10 @@
     const userNameInput = document.getElementById("userName");
     const rockNameInput = document.getElementById("rockName");
     const adoptHint = document.getElementById("adoptHint");
+
+    const suggestBtn = document.getElementById("suggestBtn");
+    const suggestBackstory = document.getElementById("suggestBackstory");
+    const suggestLoading = document.getElementById("suggestLoading");
 
     const rockNameText = document.getElementById("rockNameText");
     const userIdText = document.getElementById("userIdText");
@@ -128,6 +170,19 @@
     const refreshBtn = document.getElementById("refreshBtn");
     const resetBtn = document.getElementById("resetBtn");
     const msg = document.getElementById("msg");
+
+    // Chat elements
+    const chatMessages = document.getElementById("chatMessages");
+    const chatInput = document.getElementById("chatInput");
+    const chatSend = document.getElementById("chatSend");
+
+    // Diary / fortune / summary elements
+    const diaryBtn = document.getElementById("diaryBtn");
+    const diaryArea = document.getElementById("diaryArea");
+    const fortuneBtn = document.getElementById("fortuneBtn");
+    const fortuneArea = document.getElementById("fortuneArea");
+    const summaryBtn = document.getElementById("summaryBtn");
+    const summaryArea = document.getElementById("summaryArea");
 
     // ---------------------------
     // State
@@ -160,8 +215,15 @@
       adoptSection.classList.toggle("hidden", show);
     }
 
+    // Small utility to build URLs safely
+    function buildUrl(path) {
+      if (!path.startsWith('/')) path = '/' + path;
+      return API_BASE + path;
+    }
+
     async function api(path, options = {}) {
-      const res = await fetch(`${API_BASE}${path}`, {
+      const url = buildUrl(path);
+      const res = await fetch(url, {
         headers: { "Content-Type": "application/json", ...(options.headers || {}) },
         ...options
       });
@@ -169,7 +231,10 @@
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `HTTP ${res.status}`);
       }
-      return res.json();
+      // some endpoints may return empty body (204); guard against that
+      const text = await res.text();
+      try { return text ? JSON.parse(text) : {}; }
+      catch { return text; }
     }
 
     async function loadStatus() {
@@ -181,6 +246,42 @@
       setLife(data.is_alive);
       showMessage("");
       showRockUI(true);
+    }
+
+    // ---------------------------
+    // Suggest name + backstory handler
+    // ---------------------------
+    suggestBtn.addEventListener("click", async () => {
+      adoptHint.classList.add("hidden");
+      suggestBackstory.textContent = "";
+      suggestLoading.classList.remove("hidden");
+      try {
+        const payload = {
+          user_name: userNameInput.value.trim() || undefined,
+          seed: ""
+        };
+        const res = await api("/suggest-name", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        rockNameInput.value = res.name || "";
+        suggestBackstory.innerHTML = `<strong>${escapeHtml(res.name)}</strong> — ${escapeHtml(res.backstory)}`;
+      } catch (err) {
+        suggestBackstory.textContent = "Name generation failed: " + err.message;
+      } finally {
+        suggestLoading.classList.add("hidden");
+      }
+    });
+
+    // ---------------------------
+    // Chat helpers
+    // ---------------------------
+    function appendChat(msgText, who = "rock") {
+      const div = document.createElement("div");
+      div.className = "chat-bubble " + (who === "user" ? "chat-user" : "chat-rock");
+      div.textContent = msgText;
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
     // ---------------------------
@@ -211,7 +312,17 @@
       }
     });
 
+    // Helper to require adoption before actions
+    function requireAdoption() {
+      if (!userId) {
+        showMessage("Please adopt a rock first.");
+        return false;
+      }
+      return true;
+    }
+
     feedBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       try {
         const data = await api("/action", {
           method: "POST",
@@ -224,6 +335,7 @@
     });
 
     playBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       try {
         const data = await api("/action", {
           method: "POST",
@@ -236,6 +348,7 @@
     });
 
     cleanBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       try {
         const data = await api("/action", {
           method: "POST",
@@ -252,6 +365,7 @@
     });
 
     resetBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
       const newName = prompt("Name your new rock:", "Pebbles");
       try {
         const data = await api("/reset", {
@@ -265,6 +379,81 @@
       } catch (err) { showMessage(err.message); }
     });
 
+    // Chat send
+    chatSend.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
+      const text = chatInput.value.trim();
+      if (!text) return;
+      appendChat(text, "user");
+      chatInput.value = "";
+      appendChat("Pebbles is thinking...", "rock");
+      try {
+        const res = await api("/talk", {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId, message: text })
+        });
+        // remove placeholder last message
+        chatMessages.lastChild.remove();
+        appendChat(res.reply || "...", "rock");
+      } catch (err) {
+        // remove placeholder
+        chatMessages.lastChild.remove();
+        appendChat("Error: " + err.message, "rock");
+      }
+    });
+
+    // Diary generator
+    diaryBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
+      diaryArea.textContent = "Generating diary... (this may take a few seconds)";
+      try {
+        const res = await api("/diary", {
+          method: "POST",
+          body: JSON.stringify({ user_id: userId })
+        });
+        diaryArea.innerHTML = `<div class="mb-2"><strong>Diary:</strong> ${escapeHtml(res.diary_text)}</div>`;
+        if (res.audio_data_url) {
+          const audio = new Audio(res.audio_data_url);
+          await audio.play().catch(()=>{}); // play if autoplay allowed
+          diaryArea.innerHTML += `<div class="mt-2 text-sm text-slate-400">Playing audio... (or click play below)</div>`;
+          // show play button
+          const playBtn = document.createElement("button");
+          playBtn.textContent = "Play diary again ▶️";
+          playBtn.className = "mt-2 px-3 py-1 rounded bg-indigo-600";
+          playBtn.onclick = () => { const a = new Audio(res.audio_data_url); a.play().catch(()=>{}); };
+          diaryArea.appendChild(playBtn);
+        } else {
+          diaryArea.innerHTML += `<div class="mt-2 text-sm text-amber-400">TTS unavailable (server error)</div>`;
+        }
+      } catch (err) {
+        diaryArea.textContent = "Diary generation failed: " + err.message;
+      }
+    });
+
+    // Fortune handler
+    fortuneBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
+      fortuneArea.textContent = "Consulting the cosmic sediment…";
+      try {
+        const res = await api(`/fortune?user_id=${encodeURIComponent(userId)}`);
+        fortuneArea.textContent = res.fortune || "No fortune right now.";
+      } catch (err) {
+        fortuneArea.textContent = "Fortune failed: " + err.message;
+      }
+    });
+
+    // Summary handler
+    summaryBtn.addEventListener("click", async () => {
+      if (!requireAdoption()) return;
+      summaryArea.textContent = "Summarizing recent events…";
+      try {
+        const res = await api(`/summary?user_id=${encodeURIComponent(userId)}&limit=10`);
+        summaryArea.textContent = res.summary || "No summary available.";
+      } catch (err) {
+        summaryArea.textContent = "Summary failed: " + err.message;
+      }
+    });
+
     // Auto-load if a user already exists
     (async function init() {
       if (userId) {
@@ -274,7 +463,10 @@
         showRockUI(false);
       }
     })();
+
+    function escapeHtml(str){
+      return (str || '').replace(/[&<>\"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; });
+    }
   </script>
 </body>
-
 </html>
